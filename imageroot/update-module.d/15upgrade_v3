@@ -23,6 +23,26 @@ def main():
     static_cfg = yaml.safe_load(open("traefik.yaml"))
     upgrade_to_v3(static_cfg)
     add_metrics(static_cfg) # 3.5+
+    protect_access_logs(static_cfg)
+
+def protect_access_logs(config):
+    if config.get('accessLog') is None:
+        return  # Preserve disabled access logging.
+    fields = config['accessLog'].setdefault('fields', {})
+    query = fields.setdefault('queryParameters', {})
+    headers = fields.setdefault('headers', {})
+    names = fields.setdefault('names', {})
+    private = ('RequestReferer', 'ClientUsername', 'ClientHost', 'ClientAddr')
+    if (query.get('defaultMode') == 'drop' and headers.get('defaultMode') == 'drop'
+            and not query.get('names') and not headers.get('names') and all(names.get(key) == 'drop' for key in private)):
+        return
+    query['defaultMode'] = 'drop'
+    query.pop('names', None)
+    headers['defaultMode'] = 'drop'
+    headers.pop('names', None)
+    names.update({key: 'drop' for key in private})
+    write_static_cfg(config)
+
 
 def add_metrics(static_cfg):
     if 'metrics' in static_cfg.get('entryPoints', {}):

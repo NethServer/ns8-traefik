@@ -21,7 +21,17 @@ log:
   level: INFO
   noColor: true
 
-accessLog: {}
+accessLog:
+  fields:
+    queryParameters:
+      defaultMode: drop
+    headers:
+      defaultMode: drop
+    names:
+      RequestReferer: drop
+      ClientUsername: drop
+      ClientHost: drop
+      ClientAddr: drop
 
 entryPoints:
   http:
