@@ -584,7 +584,7 @@ api-cli run module/traefik1/set-trusted-proxies --data '{"depth": 1, "proxies": 
 After setting trusted proxies, the correct public IP will appear in logs:
 
 ```
-Aug 20 10:51:11 ns8-leader traefik[1916]: xxx.xxx.xxx.xxx - - [20/Aug/2025:08:51:11 +0000] "POST /api/v4/channels/members/me/view HTTP/1.1" 200 42 "-" "-" 221 "mattermost1-https@file" "http://127.0.0.1:20001" 1ms
+Aug 20 10:51:11 ns8-leader traefik[1916]: xxx.xxx.xxx.xxx - - [20/Aug/2025:08:51:11 +0000] "POST /api/v4/channels/members/me/view HTTP/1.1" 200 42 "-" "Mozilla/5.0 (X11; Linux x86_64)" 221 "mattermost1-https@file" "http://127.0.0.1:20001" 1ms
 ```
 
 ---
@@ -641,6 +641,44 @@ backup: after a restore, edit the file again.
 
 To revert to the default, remove the `checkNewVersion` key, and the
 `global` section if it is left empty, then restart Traefik.
+
+## Access log
+
+Traefik writes an access log line for every HTTP request to the
+journal. The module keeps the `User-Agent` request header in that
+line, and drops the other headers. CrowdSec uses it to detect bad
+user agents, like known scanners and bots. Wazuh receives it too.
+
+The User-Agent is personal data. It stays in the journal, and in Loki
+for its whole retention period. To stop logging it, edit the Traefik
+static configuration, the `traefik.yaml` file in the module state
+directory (for example `/home/traefik1/.config/state/traefik.yaml`).
+Replace the `accessLog` section with:
+
+```yaml
+accessLog: {}
+```
+
+Then restart the `traefik.service` user unit of the module, to apply
+the change. The restart interrupts HTTP traffic for a few seconds.
+Every node runs its own Traefik instance: edit the file of each of
+them.
+
+The setting is kept on module updates. A restore does not change the
+`traefik.yaml` file of the existing instance. On a new node, for
+example after a disaster recovery, edit the file again.
+
+To log the User-Agent again, restore the module default, then restart
+Traefik:
+
+```yaml
+accessLog:
+  fields:
+    headers:
+      defaultMode: drop
+      names:
+        User-Agent: keep
+```
 
 ## Running tests locally
 
