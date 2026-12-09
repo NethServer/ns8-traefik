@@ -656,8 +656,14 @@ directory (for example `/home/traefik1/.config/state/traefik.yaml`).
 Replace the `accessLog` section with:
 
 ```yaml
-accessLog: {}
+accessLog:
+  fields:
+    headers:
+      defaultMode: drop
 ```
+
+Do not use `accessLog: {}`: the module update treats it as the old
+default and turns User-Agent logging back on.
 
 Then restart the `traefik.service` user unit of the module, to apply
 the change. The restart interrupts HTTP traffic for a few seconds.
