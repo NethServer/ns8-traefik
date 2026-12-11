@@ -1,0 +1,15 @@
+# serial Schema
+
+```txt
+http://schema.nethserver.org/traefik/list-certificates-v2-output.json#/$defs/tlscert/properties/serial
+```
+
+
+
+| Abstract            | Extensible | Status         | Identifiable            | Custom Properties | Additional Properties | Access Restrictions | Defined In                                                                                            |
+| :------------------ | :--------- | :------------- | :---------------------- | :---------------- | :-------------------- | :------------------ | :---------------------------------------------------------------------------------------------------- |
+| Can be instantiated | No         | Unknown status | Unknown identifiability | Forbidden         | Allowed               | none                | [list-certificates-v2-output.json\*](traefik/list-certificates-v2-output.json "open original schema") |
+
+## serial Type
+
+`string`
