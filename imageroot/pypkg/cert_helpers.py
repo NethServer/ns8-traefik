@@ -17,6 +17,7 @@ import re
 import base64
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
+from cryptography.hazmat.primitives.asymmetric import rsa, ec, dsa, ed25519, ed448
 import signal
 import atexit
 import fcntl
@@ -444,13 +445,75 @@ def extract_certificate_attributes(cert_data : bytearray) -> dict:
     except x509.ExtensionNotFound:
         pass
 
-    return {
+    attributes = {
         "names": sorted(hostnames),
         "subject": x509_name_to_string(cert.subject) or cert.subject.rfc4514_string(),
         "issuer": cert.issuer.rfc4514_string(),
         "serial": str(cert.serial_number),
         "valid_to": cert.not_valid_after.replace(tzinfo=datetime.timezone.utc),
         "valid_from": cert.not_valid_before.replace(tzinfo=datetime.timezone.utc),
+    }
+    try:
+        attributes.update(extract_key_attributes(cert))
+    except Exception as ex:
+        print(agent.SD_WARNING + "Failed to read the certificate key:", ex, file=sys.stderr)
+    return attributes
+
+# Names of NIST curves and ML-DSA OIDs, as shown to users
+_EC_CURVE_NAMES = {
+    "secp192r1": "P-192",
+    "secp224r1": "P-224",
+    "secp256r1": "P-256",
+    "secp384r1": "P-384",
+    "secp521r1": "P-521",
+}
+_KEY_OID_NAMES = {
+    "2.16.840.1.101.3.4.3.17": "ML-DSA-44",
+    "2.16.840.1.101.3.4.3.18": "ML-DSA-65",
+    "2.16.840.1.101.3.4.3.19": "ML-DSA-87",
+}
+
+def extract_key_attributes(cert) -> dict:
+    """Return the public key, e.g. "RSA 4096" or "ECDSA P-384", and the
+    signature hash, e.g. "SHA-256", of an X.509 certificate. Set weak_key
+    to True if the key is below RSA 4096 or ECDSA P-384, or is DSA,
+    Ed25519, Ed448, or if the signature hash is SHA-1 or MD5. Unknown key
+    types are not weak."""
+    try:
+        key = cert.public_key()
+    except Exception:
+        key = None # key type not supported by cryptography
+    try:
+        signature_hash = cert.signature_hash_algorithm.name.upper()
+        signature_hash = re.sub(r'^SHA(\d+)$', r'SHA-\1', signature_hash)
+    except Exception:
+        signature_hash = None # no separate hash, e.g. Ed25519, ML-DSA
+    weak_key = signature_hash in ("SHA-1", "MD5")
+    if isinstance(key, rsa.RSAPublicKey):
+        key_name = f"RSA {key.key_size}"
+        weak_key = weak_key or key.key_size < 4096
+    elif isinstance(key, ec.EllipticCurvePublicKey):
+        key_name = "ECDSA " + _EC_CURVE_NAMES.get(key.curve.name, key.curve.name)
+        weak_key = weak_key or key.curve.key_size < 384
+    elif isinstance(key, dsa.DSAPublicKey):
+        key_name = f"DSA {key.key_size}"
+        weak_key = True
+    elif isinstance(key, ed25519.Ed25519PublicKey):
+        key_name = "Ed25519"
+        weak_key = True
+    elif isinstance(key, ed448.Ed448PublicKey):
+        key_name = "Ed448"
+        weak_key = True
+    else:
+        try:
+            oid = cert.public_key_algorithm_oid.dotted_string
+        except Exception:
+            oid = None
+        key_name = _KEY_OID_NAMES.get(oid, "Unknown")
+    return {
+        "key": key_name,
+        "signature_hash": signature_hash,
+        "weak_key": weak_key,
     }
 
 def list_internal_certificates(acmejson_path: str='acme/acme.json', with_details: bool=True) -> list:
