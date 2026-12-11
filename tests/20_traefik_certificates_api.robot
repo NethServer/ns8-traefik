@@ -90,6 +90,11 @@ Upload a custom certificate
     Should Be Equal As Integers    ${response}    0
     Execute Command    runagent -m ${MID} python3 -c 'import agent ; agent.set_env("UPLOAD_CERTIFICATE_VERIFY_TYPE", "chain")'
 
+List the custom certificate key
+    ${response} =  Run task    module/${MID}/list-certificates    ""
+    Should Be Equal As Strings    ${response['certificates'][0]['key']}    RSA 4096
+    Should Not Be True    ${response['certificates'][0]['weak_key']}
+
 Delete custom certificate
     Run task    module/${MID}/delete-certificate   	 {"path": "custom_certificates/test.example.com.crt","type":"custom"}
     ${response} =    Execute Command    redis-cli --raw EXISTS module/${MID}/certificate/test.example.com

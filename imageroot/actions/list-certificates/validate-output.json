@@ -16,6 +16,9 @@
                     "valid_to": "2026-02-07T14:19:38+00:00",
                     "valid_from": "2025-02-07T14:19:38+00:00",
                     "path": "custom_certificates/mail.dp.nethserver.net.crt",
+                    "key": "ECDSA P-256",
+                    "signature_hash": "SHA-256",
+                    "weak_key": true,
                     "validity": "valid",
                     "type": "custom"
                 },
@@ -28,6 +31,9 @@
                     "serial": "3918504633558580209040851109284865639469365",
                     "valid_to": "2025-12-02T09:56:55+00:00",
                     "valid_from": "2025-09-03T09:56:56+00:00",
+                    "key": "RSA 4096",
+                    "signature_hash": "SHA-256",
+                    "weak_key": false,
                     "validity": "valid",
                     "type": "internal",
                     "automatic": true
@@ -130,6 +136,25 @@
                 },
                 "serial": {
                     "type": "string"
+                },
+                "key": {
+                    "type": "string",
+                    "description": "Public key type and size or curve, e.g. RSA 4096, ECDSA P-384, Ed25519, ML-DSA-65; Unknown if the key type is not known",
+                    "examples": [
+                        "RSA 4096",
+                        "ECDSA P-384"
+                    ]
+                },
+                "signature_hash": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "description": "Hash algorithm of the certificate signature, e.g. SHA-256, SHA-1. Null if the signature algorithm has no separate hash, e.g. Ed25519"
+                },
+                "weak_key": {
+                    "type": "boolean",
+                    "description": "True if the key is below RSA 4096 or ECDSA P-384, or is DSA, Ed25519 or Ed448, or if the signature hash is SHA-1 or MD5. Unknown key types are not weak"
                 }
             }
         }
