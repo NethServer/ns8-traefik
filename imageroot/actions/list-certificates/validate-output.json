@@ -19,6 +19,7 @@
                     "key": "ECDSA P-256",
                     "signature_hash": "SHA-256",
                     "weak_key": true,
+                    "weak_signature": false,
                     "validity": "valid",
                     "type": "custom"
                 },
@@ -34,6 +35,7 @@
                     "key": "RSA 4096",
                     "signature_hash": "SHA-256",
                     "weak_key": false,
+                    "weak_signature": false,
                     "validity": "valid",
                     "type": "internal",
                     "automatic": true
@@ -154,7 +156,11 @@
                 },
                 "weak_key": {
                     "type": "boolean",
-                    "description": "True if the key is below RSA 4096 or ECDSA P-384, or is DSA, Ed25519 or Ed448, or if the signature hash is SHA-1 or MD5. Unknown key types are not weak"
+                    "description": "True if the key is below RSA 4096 or ECDSA P-384, or is DSA, Ed25519 or Ed448. Unknown key types are not weak"
+                },
+                "weak_signature": {
+                    "type": "boolean",
+                    "description": "True if the signature hash is SHA-1 or MD5"
                 }
             }
         }

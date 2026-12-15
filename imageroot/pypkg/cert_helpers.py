@@ -477,8 +477,8 @@ def extract_key_attributes(cert) -> dict:
     """Return the public key, e.g. "RSA 4096" or "ECDSA P-384", and the
     signature hash, e.g. "SHA-256", of an X.509 certificate. Set weak_key
     to True if the key is below RSA 4096 or ECDSA P-384, or is DSA,
-    Ed25519, Ed448, or if the signature hash is SHA-1 or MD5. Unknown key
-    types are not weak."""
+    Ed25519 or Ed448. Unknown key types are not weak. Set weak_signature
+    to True if the signature hash is SHA-1 or MD5."""
     try:
         key = cert.public_key()
     except Exception:
@@ -488,13 +488,14 @@ def extract_key_attributes(cert) -> dict:
         signature_hash = re.sub(r'^SHA(\d+)$', r'SHA-\1', signature_hash)
     except Exception:
         signature_hash = None # no separate hash, e.g. Ed25519, ML-DSA
-    weak_key = signature_hash in ("SHA-1", "MD5")
+    weak_signature = signature_hash in ("SHA-1", "MD5")
+    weak_key = False
     if isinstance(key, rsa.RSAPublicKey):
         key_name = f"RSA {key.key_size}"
-        weak_key = weak_key or key.key_size < 4096
+        weak_key = key.key_size < 4096
     elif isinstance(key, ec.EllipticCurvePublicKey):
         key_name = "ECDSA " + _EC_CURVE_NAMES.get(key.curve.name, key.curve.name)
-        weak_key = weak_key or key.curve.key_size < 384
+        weak_key = key.curve.key_size < 384
     elif isinstance(key, dsa.DSAPublicKey):
         key_name = f"DSA {key.key_size}"
         weak_key = True
@@ -514,6 +515,7 @@ def extract_key_attributes(cert) -> dict:
         "key": key_name,
         "signature_hash": signature_hash,
         "weak_key": weak_key,
+        "weak_signature": weak_signature,
     }
 
 def list_internal_certificates(acmejson_path: str='acme/acme.json', with_details: bool=True) -> list:

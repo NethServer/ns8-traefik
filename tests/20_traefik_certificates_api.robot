@@ -94,6 +94,7 @@ List the custom certificate key
     ${response} =  Run task    module/${MID}/list-certificates    ""
     Should Be Equal As Strings    ${response['certificates'][0]['key']}    RSA 4096
     Should Not Be True    ${response['certificates'][0]['weak_key']}
+    Should Not Be True    ${response['certificates'][0]['weak_signature']}
 
 Delete custom certificate
     Run task    module/${MID}/delete-certificate   	 {"path": "custom_certificates/test.example.com.crt","type":"custom"}
