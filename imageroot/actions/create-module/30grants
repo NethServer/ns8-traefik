@@ -32,6 +32,13 @@ certadm_actions=(
 redis-exec SADD "${AGENT_ID}/roles/certadm" "${certadm_actions[@]}"
 
 #
+# Allow other modules to upload custom certificates by requiring the
+# "certupload" role. It is not part of fulladm: modules must request it
+# explicitly.
+#
+redis-exec SADD "${AGENT_ID}/roles/certupload" upload-certificate
+
+#
 # Grant all actions
 #
 redis-exec SADD "${AGENT_ID}/roles/fulladm" "${certadm_actions[@]}" "${routeadm_actions[@]}"

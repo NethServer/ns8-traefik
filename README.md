@@ -19,7 +19,7 @@ roles are omitted.
 | `list-certificates` | certadm, fulladm |
 | `set-acme-server` | |
 | `get-acme-server` | |
-| `upload-certificate` | |
+| `upload-certificate` | certupload |
 
 ## set-route
 
@@ -552,6 +552,12 @@ Output:
 ## upload-certificate
 
 Action allowing the upload of custom certificates to Traefik.
+
+Besides administrators, modules holding the `certupload` role can run
+this action, for example to install certificates obtained by ACME DNS-01
+challenges. Request it with the image label
+`org.nethserver.authorizations=traefik@node:certupload`. The role is
+not included in `fulladm`.
 
 Action takes two parameters:
 - `certFile`: Certificate (or a chain of certificates) to upload, base64 encoded.

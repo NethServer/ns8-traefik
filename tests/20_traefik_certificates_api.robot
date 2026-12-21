@@ -47,6 +47,12 @@ Get empty certificates list
     ${response} =  Run task    module/${MID}/list-certificates    ""
     Should Be Empty    ${response['certificates']}
 
+The certupload role grants only upload-certificate
+    ${response} =    Execute Command    redis-cli --raw SMEMBERS module/${MID}/roles/certupload
+    Should Be Equal As Strings    ${response}    upload-certificate
+    ${response} =    Execute Command    redis-cli --raw SISMEMBER module/${MID}/roles/fulladm upload-certificate
+    Should Be Equal As Integers    ${response}    0
+
 Reject a certificate without DNS names
     ${cert}    ${key} =    Generate a self-signed certificate    /O=YourOrganization/OU=YourUnit
     ${response} =  Run task    module/${MID}/upload-certificate
