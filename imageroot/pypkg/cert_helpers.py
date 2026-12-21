@@ -93,6 +93,11 @@ def get_custom_cert_id(cert_data : bytearray) -> str:
     fingerprint = cert.fingerprint(hashes.SHA256()).hex()[:12]
     return f"{name}_{fingerprint}"
 
+def get_certificate_valid_from(cert_data : bytearray) -> datetime.datetime:
+    """Return the start of the validity period of a PEM certificate."""
+    cert = x509.load_pem_x509_certificate(cert_data, default_backend())
+    return cert.not_valid_before_utc
+
 def is_name_covered(name: str, names: set) -> bool:
     """Return True if name is in names, or if names has a wildcard name
     that matches it. A wildcard matches one label only: *.example.org

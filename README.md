@@ -417,6 +417,12 @@ Output:
   `lets_encrypt` flag is `true` if at least one of the matching
   certificates was obtained from Let's Encrypt.
 
+  Matching certificates are sorted by priority: uploaded certificates
+  come before ACME certificates, and a wildcard certificate comes before
+  a certificate that lists the FQDN. Among certificates with the same
+  priority, the one with the most recent validity start date comes
+  first.
+
 - Otherwise, with `obtained:false` the default self-signed certificate is
   returned (`type` attribute is `selfsigned`) as first element of
   `certificates` list.

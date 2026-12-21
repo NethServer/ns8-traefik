@@ -26,22 +26,24 @@ def main():
         custom_certs_iterator(), # base score 20
         acme_certs_iterator(), # base score 10
     ):
-        scert = base64.b64encode(bcert).decode('utf-8')
-        skey = base64.b64encode(bkey).decode('utf-8')
         if wildcard and wildcard in names:
             # +5 points if fqdn matches a wildcard name
-            certmatches.append((scert, skey, ctype, main, score + 5))
+            score += 5
         elif fqdn in names and ctype == 'internal' and default_cert_names == names:
             # +2 points if fqdn matches the default acme.json certificate
-            certmatches.append((scert, skey, ctype, main, score + 2))
-        elif fqdn in names:
-            # base score if fqdn matches main or sans
-            certmatches.append((scert, skey, ctype, main, score))
+            score += 2
+        elif fqdn not in names:
+            continue # no match
+        scert = base64.b64encode(bcert).decode('utf-8')
+        skey = base64.b64encode(bkey).decode('utf-8')
+        valid_from = cert_helpers.get_certificate_valid_from(bcert)
+        certmatches.append((scert, skey, ctype, main, score, valid_from))
 
     if certmatches:
-        # Sort matches by score and convert in output format
+        # Sort matches by score and convert in output format. With equal
+        # score, the most recently issued certificate comes first.
         obtained = True
-        certmatches.sort(key=lambda c: c[4], reverse=True) # use score to sort items
+        certmatches.sort(key=lambda c: (c[4], c[5]), reverse=True)
         ctype = certmatches[0][2]
         certificates = [{"cert": c[0], "key": c[1]} for c in certmatches]
     else:
