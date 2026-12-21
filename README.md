@@ -564,6 +564,29 @@ verification is controlled by the following environment settings:
 - `UPLOAD_CERTIFICATE_VERIFY_TYPE=none` – Certificate verification is
   skipped. Use this value to disable expiration date checks.
 
+The certificate must certify at least one DNS name, in the Subject
+Alternative Name (SAN) extension or in the subject Common Name (CN). The
+CN is optional. Otherwise the action fails with the `names_format`
+validation error.
+
+The certificate files are saved as `custom_certificates/<id>.crt` and
+`custom_certificates/<id>.key`, where `<id>` is the first DNS name of the
+certificate (SAN entries first, then the CN), followed by `_` and the
+first 12 hex digits of the certificate SHA-256 fingerprint. A leading `*.`
+becomes `wildcard.`, for example
+`custom_certificates/wildcard.example.org_3fa1c09e2b7d.crt`. Uploaded
+certificates saved by older versions keep their `<CN>.crt` file name.
+
+The new certificate replaces any uploaded certificate whose names are all
+covered by the new certificate names. A name is covered if it is equal
+to a name of the new certificate, or if it matches a wildcard name of the
+new certificate: `*.example.org` covers `a.example.org` and
+`b.example.org`, but neither `example.org` nor `a.b.example.org`. Thus
+the renewal of a certificate, even with more names, replaces the old one.
+The replaced certificates are removed after the new certificate is saved,
+and their names are added to the `certificate-changed` event.
+Certificates obtained from the ACME server are never replaced.
+
 ## set-trusted-proxies
 
 This action configures trusted proxies for Traefik, allowing it to correctly identify

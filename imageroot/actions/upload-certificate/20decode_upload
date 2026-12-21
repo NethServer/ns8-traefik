@@ -5,11 +5,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-from json import load
-from sys import stdin
+from json import load, dump
+from sys import stdin, stdout, stderr, exit
 from base64 import b64decode
+import os
 
 import agent
+import cert_helpers
 
 agent.set_weight('20decode_upload', 0)
 agent.set_weight('21validate_certificates', 0)
@@ -26,3 +28,18 @@ with open(CERT_FILE, 'w', encoding='UTF-8') as file:
 # decode key to file
 with open(KEY_FILE, 'w', encoding='UTF-8') as file:
     file.writelines(b64decode(data["keyFile"]).decode())
+
+# The certificate must provide at least one DNS name (SAN or CN). A
+# certificate that cannot be parsed is reported by the next step.
+try:
+    with open(CERT_FILE, 'rb') as file:
+        cert_helpers.get_custom_cert_id(file.read())
+except cert_helpers.NoValidDnsNameError:
+    print(agent.SD_ERR + "The certificate has no valid DNS name in SAN or CN", file=stderr)
+    agent.set_status('validation-failed')
+    dump([{"field":"certFile","parameter":"certFile","value":"","error":"names_format"}], fp=stdout)
+    os.unlink(CERT_FILE)
+    os.unlink(KEY_FILE)
+    exit(5)
+except ValueError:
+    pass # not a PEM certificate: 21validate_certificates reports it

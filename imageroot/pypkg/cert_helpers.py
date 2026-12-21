@@ -17,6 +17,7 @@ import re
 import base64
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
+from cryptography.hazmat.primitives import hashes
 import signal
 import atexit
 import fcntl
@@ -46,6 +47,85 @@ def extract_certified_names(cert_data : bytearray) -> set:
     except x509.ExtensionNotFound:
         pass
     return set(map(str.lower, hostnames)) # lowercase names
+
+# A DNS host name, optionally starting with the "*." wildcard label
+_dns_name_pattern = re.compile(r'^(\*\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$')
+
+def is_valid_dns_name(name: str) -> bool:
+    """Return True if name is a DNS host name, or a wildcard name like
+    *.example.org."""
+    return len(name) <= 253 and _dns_name_pattern.match(name) is not None
+
+class NoValidDnsNameError(ValueError):
+    """The certificate has no valid DNS name"""
+
+def get_custom_cert_id(cert_data : bytearray) -> str:
+    """Build the identifier of an uploaded certificate. It is the base
+    name of its files under custom_certificates/ and of its Traefik
+    configuration file.
+
+    The identifier is the first valid DNS name of the certificate (SAN
+    entries first, then the subject CN), with a leading "*." replaced
+    by "wildcard.", followed by "_" and the first 12 hex digits of the
+    certificate SHA-256 fingerprint. The CN is optional.
+
+    :param cert_data: Certificate, PEM-encoded. The first certificate is
+    the leaf: any other certificate of the chain is ignored.
+    :return: the identifier, e.g. "wildcard.example.org_3fa1c09e2b7d"
+    :raise NoValidDnsNameError: if the certificate has no valid DNS name
+    :raise ValueError: if cert_data is not a PEM certificate
+    """
+    cert = x509.load_pem_x509_certificate(cert_data, default_backend())
+    names = []
+    try:
+        ext = cert.extensions.get_extension_for_oid(x509.ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
+        names.extend(ext.value.get_values_for_type(x509.DNSName))
+    except x509.ExtensionNotFound:
+        pass
+    names.extend(attr.value for attr in cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME))
+    for name in map(str.lower, names):
+        if is_valid_dns_name(name):
+            break
+    else:
+        raise NoValidDnsNameError("the certificate has no valid DNS name")
+    if name.startswith('*.'):
+        name = 'wildcard.' + name[2:]
+    fingerprint = cert.fingerprint(hashes.SHA256()).hex()[:12]
+    return f"{name}_{fingerprint}"
+
+def is_name_covered(name: str, names: set) -> bool:
+    """Return True if name is in names, or if names has a wildcard name
+    that matches it. A wildcard matches one label only: *.example.org
+    matches a.example.org, but neither example.org nor a.b.example.org."""
+    if name in names:
+        return True
+    if name.startswith('*.') or '.' not in name:
+        return False
+    return '*.' + name.split('.', 1)[1] in names
+
+def remove_custom_certs_covered_by(names: set, keep_id: str) -> set:
+    """Remove the uploaded certificates whose names are all covered by
+    the given names (see is_name_covered()). The certificate with id
+    keep_id is not removed.
+
+    :param names: names of the new certificate
+    :param keep_id: id of the new certificate, as get_custom_cert_id()
+    :return: set of names certified by the removed certificates
+    """
+    removed_names = set()
+    for cert_path in glob.glob("custom_certificates/*.crt"):
+        if cert_path == f"custom_certificates/{keep_id}.crt":
+            continue
+        try:
+            with open(cert_path, 'rb') as f:
+                old_names = extract_certified_names(f.read())
+        except Exception as ex:
+            print(agent.SD_WARNING + f"Cannot parse certificate {cert_path}: {ex}", file=sys.stderr)
+            continue
+        if old_names and all(is_name_covered(name, names) for name in old_names):
+            print(f"Certificate {cert_path} is replaced", file=sys.stderr)
+            removed_names.update(remove_custom_cert_by_path(cert_path))
+    return removed_names
 
 def read_default_cert_names():
     """Return the list of host names configured in the
@@ -97,6 +177,7 @@ def remove_custom_cert_by_path(path: str) -> set:
     """
     cert_name = path.removeprefix("custom_certificates/").removesuffix(".crt")
     if cert_name in read_custom_cert_names():
+        bcert = b''
         try:
             with open(f"custom_certificates/{cert_name}.crt", 'rb') as f:
                 bcert = f.read()
@@ -114,6 +195,17 @@ def remove_custom_cert_by_path(path: str) -> set:
                 pass
         rdb = agent.redis_connect(privileged=True)
         rdb.delete(f'module/{os.environ["MODULE_ID"]}/certificate/{cert_name}')
+        # Remove the deprecated per-name keys that still hold this
+        # certificate: other certificates may have overwritten them.
+        for name in old_names:
+            rkey = f'module/{os.environ["MODULE_ID"]}/certificate/{name}'
+            rcert = rdb.hget(rkey, 'cert')
+            try:
+                is_same_cert = rcert and base64.b64decode(rcert).strip() == bcert.strip()
+            except ValueError:
+                is_same_cert = False
+            if is_same_cert and rdb.hget(rkey, 'custom') == 'true':
+                rdb.delete(rkey)
         return old_names
     else:
         print(agent.SD_WARNING + f"Certificate {path} not found", file=sys.stderr)
