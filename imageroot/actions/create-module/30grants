@@ -20,16 +20,34 @@ routeadm_actions=(
 redis-exec SADD "${AGENT_ID}/roles/routeadm" "${routeadm_actions[@]}"
 
 #
-# Allow other modules to call our *-certificate actions by requiring the "certadm" role
+# Allow other modules to request and read certificates by requiring the
+# "certadm" role
 #
 certadm_actions=(
-    delete-certificate
     set-certificate
-    set-default-certificate
     get-certificate
     list-certificates
 )
 redis-exec SADD "${AGENT_ID}/roles/certadm" "${certadm_actions[@]}"
+
+#
+# Modules must not delete certificates or change the default
+# certificate: only administrators can. Revoke these actions granted by
+# older versions.
+#
+revoked_actions=(
+    delete-certificate
+    set-default-certificate
+)
+redis-exec SREM "${AGENT_ID}/roles/certadm" "${revoked_actions[@]}"
+redis-exec SREM "${AGENT_ID}/roles/fulladm" "${revoked_actions[@]}"
+
+#
+# Allow other modules to upload custom certificates by requiring the
+# "certupload" role. It is not part of fulladm: modules must request it
+# explicitly.
+#
+redis-exec SADD "${AGENT_ID}/roles/certupload" upload-certificate
 
 #
 # Grant all actions

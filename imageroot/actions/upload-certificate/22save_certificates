@@ -1,43 +1,59 @@
-#!/usr/bin/env sh
+#!/usr/bin/env python3
 
 #
 # Copyright (C) 2023 Nethesis S.r.l.
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-set -e
+import os
+import sys
+import json
+import cert_helpers
 
-ensure_final_newline() {
-  local file="$1"
-  # Get last character
-  last_char=$(tail -c1 "$file")
-  # Check if last char is not a newline
-  if [ "$last_char" != "" ] && [ "$last_char" != $'\n' ]; then
-    printf '\n' >> "$file"
-  fi
-}
+CERT_FILE = 'uploaded_cert'
+KEY_FILE = 'uploaded_key'
+REPLACED_NAMES_FILE = 'uploaded_replaced_names.json'
 
-CERT_FILE=uploaded_cert
-KEY_FILE=uploaded_key
+def read_with_final_newline(path):
+    with open(path, 'rb') as fp:
+        data = fp.read()
+    if data and not data.endswith(b'\n'):
+        data += b'\n'
+    return data
 
-# delete files after exit
-trap 'rm -f $KEY_FILE $CERT_FILE' EXIT
+def write_file(path, data):
+    with open(path + '.tmp', 'wb') as fp:
+        fp.write(data)
+    os.rename(path + '.tmp', path)
 
-# extract common name
-cn_name=$(openssl x509 -noout -subject -nameopt=multiline -in $CERT_FILE | sed -n 's/ *commonName *= //p')
+def main():
+    bcert = read_with_final_newline(CERT_FILE)
+    bkey = read_with_final_newline(KEY_FILE)
+    cert_id = cert_helpers.get_custom_cert_id(bcert)
+    names = cert_helpers.extract_certified_names(bcert)
+    # Install the new certificate first, then remove the certificates it
+    # replaces: Traefik always has a certificate for the names.
+    write_file(f"custom_certificates/{cert_id}.key", bkey)
+    write_file(f"custom_certificates/{cert_id}.crt", bcert)
+    cert_helpers.write_yaml_config({
+        "tls": {
+            "certificates": [{
+                "certFile": f"/etc/traefik/custom_certificates/{cert_id}.crt",
+                "keyFile": f"/etc/traefik/custom_certificates/{cert_id}.key",
+            }],
+        },
+    }, f"configs/certificate_{cert_id}.yml")
+    print(f"Certificate custom_certificates/{cert_id}.crt saved for", sorted(names), file=sys.stderr)
+    replaced_names = cert_helpers.remove_custom_certs_covered_by(names, keep_id=cert_id)
+    # Pass the names of replaced certificates to 30certificate_changed
+    with open(REPLACED_NAMES_FILE, 'w') as fp:
+        json.dump(sorted(replaced_names), fp)
 
-# ensure that the custom cert/key ends with a trailing line
-ensure_final_newline "$CERT_FILE"
-ensure_final_newline "$KEY_FILE"
-
-# copy certificate in traefik shared directory
-cp $KEY_FILE "custom_certificates/$cn_name.key"
-cp $CERT_FILE "custom_certificates/$cn_name.crt"
-
-# write configuration file for certificate
-cat >"configs/certificate_${cn_name}.yml" <<EOF
-tls:
-  certificates:
-    - certFile: /etc/traefik/custom_certificates/$cn_name.crt
-      keyFile: /etc/traefik/custom_certificates/$cn_name.key
-EOF
+try:
+    main()
+finally:
+    for path in [CERT_FILE, KEY_FILE]:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass

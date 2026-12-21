@@ -17,6 +17,13 @@ def main():
     request = json.load(sys.stdin)
     bcert = base64.b64decode(request["certFile"])
     changed_dns_names = cert_helpers.extract_certified_names(bcert)
+    # Add the names of the certificates replaced by 22save_certificates
+    try:
+        with open('uploaded_replaced_names.json') as fp:
+            changed_dns_names.update(json.load(fp))
+        os.unlink('uploaded_replaced_names.json')
+    except FileNotFoundError:
+        pass
     notify_certificate_changed_event(changed_dns_names)
 
 def notify_certificate_changed_event(changed_dns_names):

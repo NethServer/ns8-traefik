@@ -13,13 +13,13 @@ roles are omitted.
 | `delete-route` | routeadm, fulladm |
 | `list-routes` | routeadm, fulladm |
 | `set-certificate` | certadm, fulladm |
-| `set-default-certificate` | certadm, fulladm |
+| `set-default-certificate` | |
 | `get-certificate` | certadm, fulladm |
-| `delete-certificate` | certadm, fulladm |
+| `delete-certificate` | |
 | `list-certificates` | certadm, fulladm |
 | `set-acme-server` | |
 | `get-acme-server` | |
-| `upload-certificate` | |
+| `upload-certificate` | certupload |
 
 ## set-route
 
@@ -391,6 +391,12 @@ Output (validation error):
 
 Run this action to get a certificate for the given FQDN.
 
+Modules obtain certificates with this action, and handle the
+`certificate-changed` event to know when to run it again. The Redis keys
+`module/traefikX/certificate/<name>` and the `certificate-updated` event,
+deprecated since Traefik 3.0.0, are no longer provided: the module update
+removes the existing keys.
+
 The action takes 1 parameter:
 - `fqdn`: the fqdn of the requested certificate
 
@@ -416,6 +422,12 @@ Output:
   `internal` or `custom` and refers to the first element of the list. The
   `lets_encrypt` flag is `true` if at least one of the matching
   certificates was obtained from Let's Encrypt.
+
+  Matching certificates are sorted by priority: uploaded certificates
+  come before ACME certificates, and a wildcard certificate comes before
+  a certificate that lists the FQDN. Among certificates with the same
+  priority, the one with the most recent validity start date comes
+  first.
 
 - Otherwise, with `obtained:false` the default self-signed certificate is
   returned (`type` attribute is `selfsigned`) as first element of
@@ -541,6 +553,12 @@ Output:
 
 Action allowing the upload of custom certificates to Traefik.
 
+Besides administrators, modules holding the `certupload` role can run
+this action, for example to install certificates obtained by ACME DNS-01
+challenges. Request it with the image label
+`org.nethserver.authorizations=traefik@node:certupload`. The role is
+not included in `fulladm`.
+
 Action takes two parameters:
 - `certFile`: Certificate (or a chain of certificates) to upload, base64 encoded.
 - `keyfile`: Key used to generate the certificate, also base64 encoded.
@@ -563,6 +581,29 @@ verification is controlled by the following environment settings:
 
 - `UPLOAD_CERTIFICATE_VERIFY_TYPE=none` – Certificate verification is
   skipped. Use this value to disable expiration date checks.
+
+The certificate must certify at least one DNS name, in the Subject
+Alternative Name (SAN) extension or in the subject Common Name (CN). The
+CN is optional. Otherwise the action fails with the `names_format`
+validation error.
+
+The certificate files are saved as `custom_certificates/<id>.crt` and
+`custom_certificates/<id>.key`, where `<id>` is the first DNS name of the
+certificate (SAN entries first, then the CN), followed by `_` and the
+first 12 hex digits of the certificate SHA-256 fingerprint. A leading `*.`
+becomes `wildcard.`, for example
+`custom_certificates/wildcard.example.org_3fa1c09e2b7d.crt`. Uploaded
+certificates saved by older versions keep their `<CN>.crt` file name.
+
+The new certificate replaces any uploaded certificate whose names are all
+covered by the new certificate names. A name is covered if it is equal
+to a name of the new certificate, or if it matches a wildcard name of the
+new certificate: `*.example.org` covers `a.example.org` and
+`b.example.org`, but neither `example.org` nor `a.b.example.org`. Thus
+the renewal of a certificate, even with more names, replaces the old one.
+The replaced certificates are removed after the new certificate is saved,
+and their names are added to the `certificate-changed` event.
+Certificates obtained from the ACME server are never replaced.
 
 ## set-trusted-proxies
 
