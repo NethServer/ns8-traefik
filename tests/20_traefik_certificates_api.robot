@@ -53,6 +53,12 @@ The certupload role grants only upload-certificate
     ${response} =    Execute Command    redis-cli --raw SISMEMBER module/${MID}/roles/fulladm upload-certificate
     Should Be Equal As Integers    ${response}    0
 
+Modules cannot delete certificates or change the default one
+    FOR    ${role}    IN    certadm    fulladm
+        ${response} =    Execute Command    redis-cli --raw SMISMEMBER module/${MID}/roles/${role} delete-certificate set-default-certificate get-certificate
+        Should Be Equal As Strings    ${response}    0\n0\n1
+    END
+
 Reject a certificate without DNS names
     ${cert}    ${key} =    Generate a self-signed certificate    /O=YourOrganization/OU=YourUnit
     ${response} =  Run task    module/${MID}/upload-certificate

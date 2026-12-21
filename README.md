@@ -13,9 +13,9 @@ roles are omitted.
 | `delete-route` | routeadm, fulladm |
 | `list-routes` | routeadm, fulladm |
 | `set-certificate` | certadm, fulladm |
-| `set-default-certificate` | certadm, fulladm |
+| `set-default-certificate` | |
 | `get-certificate` | certadm, fulladm |
-| `delete-certificate` | certadm, fulladm |
+| `delete-certificate` | |
 | `list-certificates` | certadm, fulladm |
 | `set-acme-server` | |
 | `get-acme-server` | |
