@@ -182,7 +182,6 @@ def remove_custom_cert_by_path(path: str) -> set:
     """
     cert_name = path.removeprefix("custom_certificates/").removesuffix(".crt")
     if cert_name in read_custom_cert_names():
-        bcert = b''
         try:
             with open(f"custom_certificates/{cert_name}.crt", 'rb') as f:
                 bcert = f.read()
@@ -198,19 +197,6 @@ def remove_custom_cert_by_path(path: str) -> set:
                 os.unlink(path)
             except FileNotFoundError:
                 pass
-        rdb = agent.redis_connect(privileged=True)
-        rdb.delete(f'module/{os.environ["MODULE_ID"]}/certificate/{cert_name}')
-        # Remove the deprecated per-name keys that still hold this
-        # certificate: other certificates may have overwritten them.
-        for name in old_names:
-            rkey = f'module/{os.environ["MODULE_ID"]}/certificate/{name}'
-            rcert = rdb.hget(rkey, 'cert')
-            try:
-                is_same_cert = rcert and base64.b64decode(rcert).strip() == bcert.strip()
-            except ValueError:
-                is_same_cert = False
-            if is_same_cert and rdb.hget(rkey, 'custom') == 'true':
-                rdb.delete(rkey)
         return old_names
     else:
         print(agent.SD_WARNING + f"Certificate {path} not found", file=sys.stderr)

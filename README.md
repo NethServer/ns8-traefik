@@ -391,6 +391,12 @@ Output (validation error):
 
 Run this action to get a certificate for the given FQDN.
 
+Modules obtain certificates with this action, and handle the
+`certificate-changed` event to know when to run it again. The Redis keys
+`module/traefikX/certificate/<name>` and the `certificate-updated` event,
+deprecated since Traefik 3.0.0, are no longer provided: the module update
+removes the existing keys.
+
 The action takes 1 parameter:
 - `fqdn`: the fqdn of the requested certificate
 

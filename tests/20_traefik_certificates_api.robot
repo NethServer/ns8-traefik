@@ -71,15 +71,8 @@ Upload a custom certificate
     Should Be Equal As Strings    ${response['fqdn']}        test.example.com
     Should Be Equal As Strings    ${response['obtained']}    True
     Should Be Equal As Strings    ${response['type']}    custom
-    # check if the certificate is stored in redis
+    # the deprecated Redis copy of the certificate is no longer created
     ${response} =    Execute Command    redis-cli --raw EXISTS module/${MID}/certificate/test.example.com
-    Should Be Equal As Integers    ${response}    1
-    ${response} =    Execute Command    redis-cli --raw HGET module/${MID}/certificate/test.example.com custom
-    Should Be Equal As Strings    ${response}    true
-    # check if the certificate stored is base64 encoded
-    ${response} =    Execute Command    command=redis-cli HGET module/${MID}/certificate/test.example.com cert | base64 -d    return_stdout=False    return_rc=True
-    Should Be Equal As Integers    ${response}    0
-    ${response} =    Execute Command    command=redis-cli HGET module/${MID}/certificate/test.example.com key | base64 -d    return_stdout=False    return_rc=True
     Should Be Equal As Integers    ${response}    0
 
 The uploaded certificate path has name and fingerprint
@@ -113,8 +106,6 @@ A wildcard certificate replaces the covered certificates
     Length Should Be    ${paths}    2
     Should Match Regexp    ${paths}[0]    ^custom_certificates/example\\.com_[0-9a-f]{12}\\.crt$
     Should Match Regexp    ${paths}[1]    ^custom_certificates/wildcard\\.example\\.com_[0-9a-f]{12}\\.crt$
-    ${response} =    Execute Command    redis-cli --raw EXISTS module/${MID}/certificate/test.example.com
-    Should Be Equal As Integers    ${response}    0
     ${response} =  Run task    module/${MID}/get-certificate    {"fqdn": "test.example.com"}
     Should Be Equal As Strings    ${response['type']}    custom
 
@@ -125,8 +116,6 @@ Delete custom certificates
     END
     ${certs} =    Get custom certificates
     Should Be Empty    ${certs}
-    ${response} =    Execute Command    redis-cli --raw EXISTS module/${MID}/certificate/example.com
-    Should Be Equal As Integers    ${response}    0
 
 Restore strict certificate verification
     Execute Command    runagent -m ${MID} python3 -c 'import agent ; agent.set_env("UPLOAD_CERTIFICATE_VERIFY_TYPE", "chain")'
